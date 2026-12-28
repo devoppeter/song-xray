@@ -70,6 +70,9 @@ const onAnswer = {
     $('key').textContent = name;
     $('key-note').textContent = `same notes as ${relative}`;
   },
+  chords({ chords }) {
+    song.views.setChords(chords);
+  },
   done() {
     $('scan').hidden = true;
   },
@@ -82,7 +85,7 @@ const onAnswer = {
 
 /** Hand a copy of the song to the worker and show each answer as it arrives. */
 function analyse(opened, samples) {
-  for (const id of ['tempo', 'key']) $(id).textContent = '…';
+  for (const id of ['tempo', 'key', 'chord-now']) $(id).textContent = '…';
   for (const id of ['tempo-note', 'key-note']) $(id).textContent = '';
   $('scan').hidden = false;
   $('scan-progress').hidden = false;

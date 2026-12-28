@@ -1,4 +1,4 @@
-// Everything drawn against time: the waveform, the spectrogram and the playhead.
+// Everything drawn against time: the waveform, the spectrogram, the chord strip and the playhead.
 import WaveSurfer from './vendor/wavesurfer/wavesurfer.esm.js';
 import Spectrogram from './vendor/wavesurfer/spectrogram.esm.js';
 
@@ -88,15 +88,53 @@ export function createViews({ player, samples, duration, onTime }) {
   });
   drawFrequencyScale();
 
+  let chords = [];
+  let current = -1;
+
   function draw() {
-    const x = (wave.getCurrentTime() / duration) * wave.getWrapper().offsetWidth - wave.getScroll();
-    $('playhead').style.transform = `translateX(${x}px)`;
-    onTime(wave.getCurrentTime());
+    const time = wave.getCurrentTime();
+    const width = wave.getWrapper().offsetWidth;
+    const scroll = wave.getScroll();
+    $('playhead').style.transform = `translateX(${(time / duration) * width - scroll}px)`;
+    $('chord-strip').style.width = `${width}px`;
+    $('chord-strip').style.transform = `translateX(${-scroll}px)`;
+    lightChord(time);
+    onTime(time);
   }
+
+  function lightChord(time) {
+    const next = chords.findIndex((chord) => time >= chord.start && time < chord.end);
+    if (next === current) return;
+    const cells = $('chord-strip').children;
+    cells[current]?.classList.remove('now');
+    cells[next]?.classList.add('now');
+    current = next;
+    $('chord-now').textContent = chords.length ? chords[next]?.name ?? 'None' : '…';
+  }
+
+  function seekFromStrip(event) {
+    const x = event.clientX - $('chords').getBoundingClientRect().left + wave.getScroll();
+    wave.setTime((x / wave.getWrapper().offsetWidth) * duration);
+  }
+  $('chords').addEventListener('click', seekFromStrip);
   for (const event of ['timeupdate', 'seeking', 'scroll', 'redraw', 'ready']) wave.on(event, draw);
 
   return {
+    setChords(found) {
+      chords = found;
+      current = -1;
+      $('chord-strip').replaceChildren(...chords.map(({ start, end, name }) => {
+        const cell = document.createElement('span');
+        cell.textContent = name ?? '';
+        cell.style.left = `${(100 * start) / duration}%`;
+        cell.style.width = `${(100 * (end - start)) / duration}%`;
+        return cell;
+      }));
+      draw();
+    },
     destroy() {
+      $('chords').removeEventListener('click', seekFromStrip);
+      $('chord-strip').replaceChildren();
       wave.destroy();
     },
   };

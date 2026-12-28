@@ -26,6 +26,10 @@ main { max-width: 1240px; margin: 0 auto; padding: 24px 20px; }
 .lanes { position: relative; overflow: hidden; background: #000; }
 #frequencies { position: absolute; left: 0; top: 130px; height: 230px; width: 60px; pointer-events: none; z-index: 4; }
 #frequencies span { position: absolute; left: 6px; transform: translateY(50%); font-size: 13px; }
+.chords { position: relative; height: 56px; cursor: pointer; }
+#chord-strip { position: relative; height: 100%; }
+#chord-strip span { position: absolute; top: 0; bottom: 0; padding: 14px 8px; overflow: hidden; border-left: 1px solid #000; background: var(--plate); color: var(--haze); font-weight: 600; white-space: nowrap; }
+#chord-strip .now { background: var(--bone); color: var(--film); }
 .playhead { z-index: 5; position: absolute; top: 0; bottom: 0; left: 0; width: 2px; margin-left: -1px; background: var(--safelight); pointer-events: none; }
 .readouts { display: flex; gap: 48px; }
 .readouts dd { margin: 0; font-size: 40px; }
@@ -48,6 +52,7 @@ main { max-width: 1240px; margin: 0 auto; padding: 24px 20px; }
     <p id="song-name"></p>
     <dl class="readouts" id="readouts">
       <div><dt>Tempo</dt><dd><span id="tempo"></span> <small id="tempo-note"></small></dd></div>
+      <div><dt>Chord now (estimate)</dt><dd id="chord-now"></dd></div>
       <div><dt>Key</dt><dd><span id="key"></span> <small id="key-note"></small></dd></div>
     </dl>
     <div id="scan" role="status" hidden>
@@ -57,6 +62,7 @@ main { max-width: 1240px; margin: 0 auto; padding: 24px 20px; }
     <div class="lanes" id="lanes">
       <div id="waveform"></div>
       <div id="frequencies" aria-hidden="true"></div>
+      <div class="chords" id="chords"><div id="chord-strip"></div></div>
       <div class="playhead" id="playhead"></div>
     </div>
     <div class="transport">
