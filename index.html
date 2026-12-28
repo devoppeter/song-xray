@@ -27,6 +27,9 @@ main { max-width: 1240px; margin: 0 auto; padding: 24px 20px; }
 #frequencies { position: absolute; left: 0; top: 130px; height: 230px; width: 60px; pointer-events: none; z-index: 4; }
 #frequencies span { position: absolute; left: 6px; transform: translateY(50%); font-size: 13px; }
 .playhead { z-index: 5; position: absolute; top: 0; bottom: 0; left: 0; width: 2px; margin-left: -1px; background: var(--safelight); pointer-events: none; }
+.readouts { display: flex; gap: 48px; }
+.readouts dd { margin: 0; font-size: 40px; }
+.readouts small { font-size: 15px; color: var(--haze); }
 .transport { display: flex; gap: 12px; align-items: center; padding-top: 12px; }
 </style>
 </head>
@@ -43,6 +46,14 @@ main { max-width: 1240px; margin: 0 auto; padding: 24px 20px; }
 
   <section id="film" hidden>
     <p id="song-name"></p>
+    <dl class="readouts" id="readouts">
+      <div><dt>Tempo</dt><dd><span id="tempo"></span> <small id="tempo-note"></small></dd></div>
+      <div><dt>Key</dt><dd><span id="key"></span> <small id="key-note"></small></dd></div>
+    </dl>
+    <div id="scan" role="status" hidden>
+      <span id="scan-step"></span>
+      <progress id="scan-progress" max="1" value="0"></progress>
+    </div>
     <div class="lanes" id="lanes">
       <div id="waveform"></div>
       <div id="frequencies" aria-hidden="true"></div>
