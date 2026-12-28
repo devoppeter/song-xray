@@ -24,7 +24,9 @@ main { max-width: 1240px; margin: 0 auto; padding: 24px 20px; }
 .intake { border: 2px dashed var(--edge); padding: 80px 20px; text-align: center; }
 .dragging .intake { border-color: var(--safelight); }
 .lanes { position: relative; overflow: hidden; background: #000; }
-.playhead { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; margin-left: -1px; background: var(--safelight); pointer-events: none; }
+#frequencies { position: absolute; left: 0; top: 130px; height: 230px; width: 60px; pointer-events: none; z-index: 4; }
+#frequencies span { position: absolute; left: 6px; transform: translateY(50%); font-size: 13px; }
+.playhead { z-index: 5; position: absolute; top: 0; bottom: 0; left: 0; width: 2px; margin-left: -1px; background: var(--safelight); pointer-events: none; }
 .transport { display: flex; gap: 12px; align-items: center; padding-top: 12px; }
 </style>
 </head>
@@ -43,6 +45,7 @@ main { max-width: 1240px; margin: 0 auto; padding: 24px 20px; }
     <p id="song-name"></p>
     <div class="lanes" id="lanes">
       <div id="waveform"></div>
+      <div id="frequencies" aria-hidden="true"></div>
       <div class="playhead" id="playhead"></div>
     </div>
     <div class="transport">
