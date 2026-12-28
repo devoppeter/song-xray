@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Song X-ray</title>
+<meta name="description" content="Drop in a song and see its waveform, spectrogram, tempo, key, chords and sections. Everything runs in your browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%274%27 fill=%27%230b1114%27/%3E%3Cpath d=%27M6 13v6M11 8v16M21 10v12M26 14v4%27 stroke=%27%23e4ebe7%27 stroke-width=%273%27/%3E%3Cpath d=%27M16 3v26%27 stroke=%27%23ff7a4d%27 stroke-width=%273%27/%3E%3C/svg%3E">
+<style>
+:root {
+  color-scheme: dark;
+  --film: #0b1114;
+  --plate: #121b1f;
+  --edge: #26343a;
+  --bone: #e4ebe7;
+  --haze: #93a5a6;
+  --safelight: #ff7a4d;
+}
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--film); color: var(--bone); font: 16px/1.5 system-ui, sans-serif; }
+button { font: inherit; color: inherit; background: var(--plate); border: 1px solid var(--edge); border-radius: 4px; min-height: 44px; padding: 0 16px; cursor: pointer; }
+[hidden] { display: none !important; }
+main { max-width: 1240px; margin: 0 auto; padding: 24px 20px; }
+.intake { border: 2px dashed var(--edge); padding: 80px 20px; text-align: center; }
+.dragging .intake { border-color: var(--safelight); }
+.lanes { position: relative; overflow: hidden; background: #000; }
+.playhead { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; margin-left: -1px; background: var(--safelight); pointer-events: none; }
+.transport { display: flex; gap: 12px; align-items: center; padding-top: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Song X-ray</h1>
+
+  <section class="intake" id="intake">
+    <h2>Drop in a song</h2>
+    <p>It is analysed on this device and never uploaded.</p>
+    <button type="button" id="choose">Choose a file</button>
+    <p id="error" role="alert" hidden></p>
+  </section>
+
+  <section id="film" hidden>
+    <p id="song-name"></p>
+    <div class="lanes" id="lanes">
+      <div id="waveform"></div>
+      <div class="playhead" id="playhead"></div>
+    </div>
+    <div class="transport">
+      <button type="button" id="play">Play</button>
+      <span id="time">0:00 / 0:00</span>
+    </div>
+  </section>
+
+  <input type="file" id="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg" hidden>
+</main>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
