@@ -2,6 +2,7 @@
 import WaveSurfer from './vendor/wavesurfer/wavesurfer.esm.js';
 import Spectrogram from './vendor/wavesurfer/spectrogram.esm.js';
 
+const WAVE_HEIGHT = 120; // px
 const SPECTROGRAM = { height: 230, low: 60, high: 10000 }; // height in px, range in Hz
 
 const $ = (id) => document.getElementById(id);
@@ -52,7 +53,7 @@ function drawFrequencyScale() {
 
 export const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
-export function createViews({ player, samples, duration, onTime }) {
+export function createViews({ player, samples, duration, zoom, onTime }) {
   const wave = WaveSurfer.create({
     container: $('waveform'),
     media: player,
@@ -60,8 +61,8 @@ export function createViews({ player, samples, duration, onTime }) {
     // Handing over the decoded samples stops wavesurfer from decoding the file a second time.
     peaks: [samples],
     duration,
-    height: 130,
-    minPxPerSec: 80,
+    height: WAVE_HEIGHT,
+    minPxPerSec: zoom,
     waveColor: '#5f7578',
     progressColor: '#e4ebe7',
     cursorWidth: 0, // one shared playhead is drawn over every lane instead
@@ -126,6 +127,12 @@ export function createViews({ player, samples, duration, onTime }) {
   for (const event of ['timeupdate', 'seeking', 'scroll', 'redraw', 'ready']) wave.on(event, draw);
 
   return {
+    setZoom(pixelsPerSecond) {
+      wave.zoom(pixelsPerSecond);
+    },
+    seekBy(seconds) {
+      wave.setTime(Math.min(duration, Math.max(0, wave.getCurrentTime() + seconds)));
+    },
     setChords(found) {
       chords = found;
       current = -1;
@@ -162,4 +169,52 @@ export function createViews({ player, samples, duration, onTime }) {
       wave.destroy();
     },
   };
+}
+
+/** The picture behind the start screen: an invented phrase, drawn the way a real spectrogram looks. */
+export function drawGhost(canvas) {
+  const scale = Math.min(2, devicePixelRatio || 1);
+  const width = canvas.width = Math.round(canvas.clientWidth * scale);
+  const height = canvas.height = Math.round(canvas.clientHeight * scale);
+  if (!width || !height) return;
+  const ink = canvas.getContext('2d');
+  const beat = 74 * scale;
+  const chords = [[33, 45, 60, 64, 69], [29, 41, 60, 65, 69], [36, 48, 60, 64, 67], [31, 43, 59, 62, 67]];
+  const melody = [ // [pitch, beats held]
+    [76, 1.5], [74, 0.5], [72, 1], [69, 2], [72, 0.5], [74, 0.5], [76, 1], [79, 2.5],
+    [77, 0.5], [76, 1], [74, 0.5], [72, 0.5], [71, 1], [72, 1], [74, 1], [67, 2],
+  ];
+  const y = (midi) => height * (1 - (midi - 28) / 80);
+  ink.globalCompositeOperation = 'lighter';
+
+  const streak = (x, length, midi, strength) => {
+    for (let partial = 1; partial <= 10; partial++) {
+      const at = y(midi + 12 * Math.log2(partial));
+      const light = strength / partial ** 0.6;
+      const thick = (partial === 1 ? 7 : 3) * scale;
+      const fade = ink.createLinearGradient(x, 0, x + length, 0);
+      fade.addColorStop(0, `rgb(228 240 230 / ${light})`);
+      fade.addColorStop(0.15, `rgb(110 185 185 / ${light * 0.8})`);
+      fade.addColorStop(1, 'rgb(30 90 105 / 0)');
+      ink.fillStyle = fade;
+      ink.fillRect(x, at - thick / 2, length, thick);
+      ink.globalAlpha = 0.2;
+      ink.fillRect(x, at - thick * 1.6, length, thick * 3.2);
+      ink.globalAlpha = 1;
+    }
+  };
+  for (let i = 0; i * beat < width; i++) {
+    const x = i * beat;
+    if (i % 4 === 0) chords[(i / 4) % 4].forEach((midi) => streak(x, beat * 4.2, midi, 0.42));
+    const hit = ink.createLinearGradient(x, 0, x + 20 * scale, 0);
+    hit.addColorStop(0, `rgb(90 160 165 / ${i % 2 ? 0.32 : 0.1})`);
+    hit.addColorStop(1, 'rgb(20 60 70 / 0)');
+    ink.fillStyle = hit;
+    ink.fillRect(x, 0, 20 * scale, height * 0.8);
+  }
+  for (let i = 0, x = 0; x < width; i++) {
+    const [midi, held] = melody[i % melody.length];
+    streak(x, beat * held * 1.15, midi, 0.8);
+    x += beat * held;
+  }
 }

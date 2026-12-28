@@ -253,6 +253,10 @@ function findSections(beats, chords, duration) {
 
 self.onmessage = ({ data: { samples } }) => {
   try {
+    if (!samples.some((value) => Math.abs(value) > 0.001)) {
+      self.postMessage({ type: 'silent' });
+      return;
+    }
     const signal = essentia.arrayToVector(samples);
     self.postMessage({ type: 'progress', step: 'Finding the key', done: 0.05 });
     self.postMessage({ type: 'key', ...findKey(signal) });

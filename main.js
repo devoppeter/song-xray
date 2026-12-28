@@ -1,8 +1,10 @@
 // Loading and playback. The song is decoded here, on this device, and never leaves it.
 import WebAudioPlayer from './vendor/wavesurfer/webaudio.js';
-import { clock, createViews } from './views.js';
+import { clock, createViews, drawGhost } from './views.js';
 
 const SAMPLE_RATE = 44100;
+const DEMO = './demo/demo.mp3'; // the demo button appears once this file exists
+const LONGEST = 20 * 60; // seconds; beyond this a phone or small laptop can run out of memory
 
 const $ = (id) => document.getElementById(id);
 let song = null; // { context, player, url, views, worker }
@@ -15,6 +17,11 @@ function showError(message) {
 function show(screen) {
   $('intake').hidden = screen !== 'intake';
   $('film').hidden = screen !== 'film';
+  $('replace').hidden = screen !== 'film';
+  if (screen === 'intake') {
+    $('song-name').textContent = '';
+    drawGhost($('ghost'));
+  }
 }
 
 function closeSong() {
@@ -56,10 +63,10 @@ function relativeKey(key, scale) {
 const onAnswer = {
   progress({ step, done }) {
     $('scan-step').textContent = step;
-    $('scan-progress').value = done;
+    $('scan-bar').style.transform = `scaleX(${done})`;
   },
   tempo({ bpm, confidence }) {
-    const heard = bpm > 0 && confidence > 0.3;
+    const heard = bpm >= 40 && bpm <= 220 && confidence > 0.3;
     $('tempo').textContent = heard ? `${Math.round(bpm)} BPM` : 'No steady beat';
     $('tempo-note').textContent = heard ? otherTempo(bpm) : '';
   },
@@ -76,11 +83,17 @@ const onAnswer = {
   },
   done() {
     $('scan').hidden = true;
+    $('film').classList.remove('scanning');
+  },
+  silent() {
+    for (const id of ['tempo', 'key', 'chord-now']) $(id).textContent = '–';
+    onAnswer.progress({ step: 'This file is silent, so there is nothing to scan.', done: 0 });
+    $('film').classList.remove('scanning');
   },
   error({ message }) {
     console.error('Analysis failed:', message);
-    $('scan-step').textContent = 'The analysis stopped before it finished. You can still play the song.';
-    $('scan-progress').hidden = true;
+    onAnswer.progress({ step: 'The scan stopped before it finished. You can still play the song.', done: 0 });
+    $('film').classList.remove('scanning');
   },
 };
 
@@ -89,14 +102,14 @@ function analyse(opened, samples) {
   for (const id of ['tempo', 'key', 'chord-now']) $(id).textContent = '…';
   for (const id of ['tempo-note', 'key-note']) $(id).textContent = '';
   $('scan').hidden = false;
-  $('scan-progress').hidden = false;
+  $('film').classList.add('scanning');
   onAnswer.progress({ step: 'Warming up', done: 0 });
 
   const worker = new Worker('./analysis-worker.js', { type: 'module' });
   opened.worker = worker;
   worker.onmessage = ({ data }) => {
     onAnswer[data.type](data);
-    if (data.type === 'done' || data.type === 'error') worker.terminate();
+    if (['done', 'silent', 'error'].includes(data.type)) worker.terminate();
   };
   worker.onerror = (event) => onAnswer.error({ message: event.message });
   const copy = samples.slice();
@@ -117,27 +130,42 @@ function decode(file) {
   return { opened, ready };
 }
 
-async function openSong(file) {
+function refuse(message) {
+  closeSong();
+  show('intake');
+  showError(message);
+}
+
+async function openSong(file, title = file.name.replace(/\.[^.]+$/, '')) {
   closeSong();
   showError('');
+  $('song-name').textContent = `Opening ${title}…`;
   const { opened, ready } = decode(file);
   song = opened;
   try {
     await ready;
   } catch {
-    if (song !== opened) return;
-    closeSong();
-    show('intake');
-    showError(`${file.name} could not be read as audio. Try an MP3, WAV, M4A, FLAC or OGG file.`);
+    if (song === opened) refuse(`${title} could not be read as audio. Try an MP3, WAV, M4A, FLAC or OGG file.`);
     return;
   }
   if (song !== opened) return; // another song was opened meanwhile
 
   const { player } = opened;
+  if (player.duration > LONGEST) {
+    refuse(`${title} is ${Math.round(player.duration / 60)} minutes long. Song X-ray handles up to ${LONGEST / 60} minutes.`);
+    return;
+  }
   const samples = mixToMono(player.getChannelData());
-  $('song-name').textContent = file.name.replace(/\.[^.]+$/, '');
+  $('song-name').textContent = title;
   show('film');
-  opened.views = createViews({ player, samples, duration: player.duration, onTime: showTime });
+  opened.views = createViews({
+    player,
+    samples,
+    duration: player.duration,
+    zoom: Number($('zoom').value),
+    onTime: showTime,
+  });
+  player.volume = Number($('volume').value);
   const showState = () => { $('play').textContent = player.paused ? 'Play' : 'Pause'; };
   player.addEventListener('play', showState);
   player.addEventListener('pause', showState);
@@ -156,13 +184,31 @@ function togglePlay() {
   else song.player.pause();
 }
 
-$('choose').addEventListener('click', () => $('file').click());
+for (const id of ['choose', 'replace']) $(id).addEventListener('click', () => $('file').click());
 $('file').addEventListener('change', (event) => {
   const [file] = event.target.files;
   event.target.value = ''; // so the same file can be picked twice
   if (file) openSong(file);
 });
 $('play').addEventListener('click', togglePlay);
+$('volume').addEventListener('input', (event) => {
+  if (song) song.player.volume = Number(event.target.value);
+});
+let zoomTimer;
+$('zoom').addEventListener('input', (event) => {
+  clearTimeout(zoomTimer);
+  zoomTimer = setTimeout(() => song?.views?.setZoom(Number(event.target.value)), 80);
+});
+
+addEventListener('keydown', (event) => {
+  if (!song?.views || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.target.closest?.('button, input, a')) return; // those keys already mean something there
+  if (event.key === ' ') togglePlay();
+  else if (event.key === 'ArrowLeft') song.views.seekBy(-5);
+  else if (event.key === 'ArrowRight') song.views.seekBy(5);
+  else return;
+  event.preventDefault();
+});
 
 addEventListener('dragover', (event) => {
   event.preventDefault();
@@ -177,3 +223,22 @@ addEventListener('drop', (event) => {
   const [file] = event.dataTransfer.files;
   if (file) openSong(file);
 });
+
+// ---------- Start ----------
+
+fetch(DEMO, { method: 'HEAD' })
+  .then((response) => { $('demo').hidden = !response.ok; })
+  .catch(() => {});
+$('demo').addEventListener('click', async () => {
+  try {
+    const response = await fetch(DEMO);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    openSong(await response.blob(), 'Demo track');
+  } catch {
+    showError('The demo track could not be loaded. Choose a song of your own instead.');
+  }
+});
+
+new ResizeObserver(() => {
+  if (!$('intake').hidden) drawGhost($('ghost'));
+}).observe($('intake'));

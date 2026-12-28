@@ -7,80 +7,214 @@
 <meta name="description" content="Drop in a song and see its waveform, spectrogram, tempo, key, chords and sections. Everything runs in your browser.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%274%27 fill=%27%230b1114%27/%3E%3Cpath d=%27M6 13v6M11 8v16M21 10v12M26 14v4%27 stroke=%27%23e4ebe7%27 stroke-width=%273%27/%3E%3Cpath d=%27M16 3v26%27 stroke=%27%23ff7a4d%27 stroke-width=%273%27/%3E%3C/svg%3E">
 <style>
+@font-face { font-family: Barlow; font-weight: 400; font-display: swap; src: url(./vendor/fonts/barlow-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: Barlow; font-weight: 600; font-display: swap; src: url(./vendor/fonts/barlow-latin-600-normal.woff2) format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 500; font-display: swap; src: url(./vendor/fonts/barlow-condensed-latin-500-normal.woff2) format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 600; font-display: swap; src: url(./vendor/fonts/barlow-condensed-latin-600-normal.woff2) format("woff2"); }
+
+/* Colours come from an X-ray on a lightbox: black film, cold blue-green, bone, and a darkroom safelight. */
 :root {
   color-scheme: dark;
   --film: #0b1114;
-  --plate: #121b1f;
-  --edge: #26343a;
+  --plate: #131e22;
+  --edge: #2a3a40;
   --bone: #e4ebe7;
-  --haze: #93a5a6;
+  --haze: #9db0b0;
   --safelight: #ff7a4d;
+  --display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --gutter: 168px;
+  --wave-height: 120px;       /* keep in step with WAVE_HEIGHT in views.js */
+  --spectrogram-height: 230px; /* keep in step with SPECTROGRAM in views.js */
+  --chord-height: 60px;
 }
 * { box-sizing: border-box; min-width: 0; }
-body { margin: 0; background: var(--film); color: var(--bone); font: 16px/1.5 system-ui, sans-serif; }
-button { font: inherit; color: inherit; background: var(--plate); border: 1px solid var(--edge); border-radius: 4px; min-height: 44px; padding: 0 16px; cursor: pointer; }
 [hidden] { display: none !important; }
-main { max-width: 1240px; margin: 0 auto; padding: 24px 20px; }
-.intake { border: 2px dashed var(--edge); padding: 80px 20px; text-align: center; }
-.dragging .intake { border-color: var(--safelight); }
-.lanes { position: relative; overflow: hidden; background: #000; }
-#frequencies { position: absolute; left: 0; top: 130px; height: 230px; width: 60px; pointer-events: none; z-index: 4; }
-#frequencies span { position: absolute; left: 6px; transform: translateY(50%); font-size: 13px; }
-.chords { position: relative; height: 56px; cursor: pointer; }
+body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--film); color: var(--bone); font: 16px/1.5 Barlow, system-ui, sans-serif; }
+h1, h2, p, dl, dd { margin: 0; }
+a { color: inherit; text-underline-offset: 3px; }
+button { font: inherit; font-weight: 600; color: var(--bone); background: var(--plate); border: 1px solid var(--edge); border-radius: 4px; min-height: 44px; padding: 0 18px; cursor: pointer; }
+button:hover { border-color: var(--haze); }
+button.primary { background: var(--bone); border-color: var(--bone); color: var(--film); }
+button.primary:hover { background: #fff; }
+:focus-visible { outline: 2px solid var(--safelight); outline-offset: 2px; }
+
+header { display: flex; align-items: center; gap: 20px; min-height: 64px; padding: 10px 24px; border-bottom: 1px solid var(--edge); }
+h1 { font: 600 24px/1 var(--display); white-space: nowrap; }
+#song-name { flex: 1; color: var(--haze); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+main { flex: 1; display: flex; flex-direction: column; }
+
+/* ---------- Before a song ---------- */
+.intake { position: relative; flex: 1; min-height: 480px; display: flex; align-items: flex-end; overflow: hidden; }
+#ghost { position: absolute; inset: 0; width: 100%; height: 100%; }
+.intake::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(to top, var(--film) 8%, transparent 70%), linear-gradient(to right, rgb(11 17 20 / 0.75), transparent 60%); }
+.intake::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 30%; mix-blend-mode: screen; background: linear-gradient(to right, transparent, rgb(120 210 210 / 0.16) 97%, rgb(244 255 248 / 0.7) 99.5%, transparent); animation: sweep 9s linear infinite; }
+.pitch { position: relative; z-index: 2; max-width: 660px; padding: 48px 24px 56px; }
+.pitch h2 { font: 600 clamp(44px, 8vw, 84px)/0.95 var(--display); text-wrap: balance; }
+.pitch p { margin-top: 16px; font-size: 18px; max-width: 54ch; }
+.pitch .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+.pitch .small { font-size: 15px; color: var(--haze); }
+#error { color: var(--safelight); font-weight: 600; }
+.drop-hint { position: fixed; inset: 12px; z-index: 20; display: none; place-items: center; border: 3px dashed var(--safelight); background: rgb(11 17 20 / 0.86); font: 600 48px/1 var(--display); pointer-events: none; }
+.dragging .drop-hint { display: grid; }
+
+/* ---------- The film ---------- */
+#film { width: 100%; max-width: 1480px; margin: 0 auto; padding: 0 24px; }
+.readouts { display: grid; grid-template-columns: repeat(3, minmax(0, 300px)); gap: 8px 32px; padding: 20px 0 22px; }
+.readouts dt { color: var(--haze); }
+.readouts dd { font: 500 60px/1.15 var(--display); white-space: nowrap; }
+.readouts .note { font: 400 15px/1.4 Barlow, sans-serif; color: var(--haze); min-height: 21px; white-space: normal; }
+#chord-now { min-width: 2.2em; }
+
+.scope { display: grid; grid-template-columns: var(--gutter) minmax(0, 1fr); }
+.guide { padding-right: 58px; font-size: 13px; line-height: 1.35; color: var(--haze); }
+.guide b { display: block; font-size: 16px; color: var(--bone); font-weight: 600; }
+.map-guide { padding-right: 12px; }
+.map { position: relative; height: 52px; margin-bottom: 14px; background: var(--plate); }
+#sections button { position: absolute; top: 0; bottom: 0; min-height: 0; padding: 0 10px; border: 0; border-right: 2px solid var(--film); border-radius: 0; text-align: left; overflow: hidden; font: 600 24px/1 var(--display); color: var(--bone); background: color-mix(in srgb, var(--kind) 34%, var(--film)); }
+#sections button:hover { background: color-mix(in srgb, var(--kind) 55%, var(--film)); }
+#sections .now, #sections .now:hover { background: var(--kind); color: var(--film); }
+#sections button:focus-visible { outline-offset: -3px; outline-color: var(--bone); }
+[data-kind="0"] { --kind: #6fb3b8; }
+[data-kind="1"] { --kind: #e0b85c; }
+[data-kind="2"] { --kind: #b48ac9; }
+[data-kind="3"] { --kind: #8fbf73; }
+[data-kind="4"] { --kind: #e08f86; }
+[data-kind="5"] { --kind: #7d9be0; }
+[data-kind="6"] { --kind: #c9c3a5; }
+[data-kind="7"] { --kind: #d583ae; }
+
+.lanes { position: relative; overflow: hidden; background: #070c0f; }
+.chords { position: relative; height: var(--chord-height); cursor: pointer; background: var(--plate); }
 #chord-strip { position: relative; height: 100%; }
-#chord-strip span { position: absolute; top: 0; bottom: 0; padding: 14px 8px; overflow: hidden; border-left: 1px solid #000; background: var(--plate); color: var(--haze); font-weight: 600; white-space: nowrap; }
+#chord-strip span { position: absolute; top: 0; bottom: 0; padding: 0 8px; line-height: var(--chord-height); overflow: hidden; border-left: 1px solid var(--film); color: var(--haze); font: 600 26px/var(--chord-height) var(--display); white-space: nowrap; }
 #chord-strip .now { background: var(--bone); color: var(--film); }
-.map { position: relative; height: 48px; margin-bottom: 12px; background: var(--plate); }
-#sections button { position: absolute; top: 0; bottom: 0; padding: 0 10px; border: 0; border-right: 2px solid var(--film); border-radius: 0; text-align: left; overflow: hidden; background: var(--kind); color: var(--film); font-weight: 600; }
-[data-kind="0"] { --kind: #6fb3b8; } [data-kind="1"] { --kind: #e0b85c; } [data-kind="2"] { --kind: #b48ac9; } [data-kind="3"] { --kind: #8fbf73; }
-[data-kind="4"] { --kind: #e08f86; } [data-kind="5"] { --kind: #7d9be0; } [data-kind="6"] { --kind: #c9c3a5; } [data-kind="7"] { --kind: #d583ae; }
-.playhead { z-index: 5; position: absolute; top: 0; bottom: 0; left: 0; width: 2px; margin-left: -1px; background: var(--safelight); pointer-events: none; }
-.readouts { display: flex; gap: 48px; }
-.readouts dd { margin: 0; font-size: 40px; }
-.readouts small { font-size: 15px; color: var(--haze); }
-.transport { display: flex; gap: 12px; align-items: center; padding-top: 12px; }
+.playhead { position: absolute; z-index: 5; top: 0; bottom: 0; left: 0; width: 2px; margin-left: -1px; background: var(--safelight); pointer-events: none; }
+.map .playhead { box-shadow: 0 0 0 2px var(--film); }
+
+.guides { position: relative; }
+.guides > div:nth-child(1) { height: var(--wave-height); }
+.guides > div:nth-child(2) { height: var(--spectrogram-height); }
+#frequencies { position: absolute; right: 8px; top: var(--wave-height); height: var(--spectrogram-height); font-size: 13px; color: var(--haze); pointer-events: none; }
+#frequencies span { position: absolute; right: 0; transform: translateY(50%); white-space: nowrap; }
+
+/* ---------- Scanning ---------- */
+#scan { position: absolute; inset: 0; overflow: hidden; }
+#scan-step { position: relative; display: block; padding: 0 12px; line-height: 52px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#scan-bar { position: absolute; inset: 0; transform-origin: left; transform: scaleX(0); background: linear-gradient(to right, #17323a, #2b6670); transition: transform 1.2s ease-out; }
+.scanning .lanes::after { content: ""; position: absolute; z-index: 4; inset: 0 auto 0 0; width: 34%; pointer-events: none; mix-blend-mode: screen; background: linear-gradient(to right, transparent, rgb(120 210 210 / 0.28) 92%, #f4fff8 99%, transparent); animation: sweep 2.8s linear infinite; }
+@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+
+/* ---------- Controls ---------- */
+.transport { position: sticky; bottom: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 14px 0 14px var(--gutter); background: var(--film); }
+#play { min-width: 104px; }
+#time { font: 500 24px/1 var(--display); font-variant-numeric: tabular-nums; min-width: 5.4em; }
+.transport label { display: flex; align-items: center; gap: 10px; color: var(--haze); }
+.transport label:first-of-type { margin-left: auto; }
+input[type="range"] { width: 130px; height: 44px; accent-color: var(--bone); }
+footer { padding: 18px 24px 24px; font-size: 14px; color: var(--haze); }
+
+@media (max-width: 760px) {
+  :root { --gutter: 0px; }
+  header { flex-wrap: wrap; gap: 4px 16px; padding: 10px 16px; }
+  #song-name { order: 3; flex-basis: 100%; }
+  #song-name:empty { display: none; }
+  #replace { margin-left: auto; }
+  #film { padding: 0 16px; }
+  .pitch { padding-left: 16px; padding-right: 16px; }
+  footer { padding: 14px 16px 20px; }
+  .readouts { grid-template-columns: 4fr 4fr 3fr; gap: 12px; padding: 12px 0 14px; }
+  .readouts dd { font-size: 34px; white-space: normal; }
+  .readouts .note { font-size: 13px; line-height: 1.3; }
+  .scope { display: block; position: relative; }
+  .guide { padding: 0; }
+  .guides { position: absolute; z-index: 3; inset: 0 auto 0 0; pointer-events: none; }
+  .guides .guide { font-size: 0; }
+  .guides b { display: inline-block; margin: 6px; padding: 1px 7px; font-size: 14px; background: rgb(11 17 20 / 0.8); border-radius: 3px; }
+  .guides > div:nth-child(3) { display: none; }
+  #frequencies { right: auto; left: 8px; }
+  #frequencies span { left: 0; right: auto; text-shadow: 0 0 4px #000, 0 0 4px #000; color: var(--bone); }
+  .map-guide { margin-bottom: 6px; }
+  .transport { flex-wrap: nowrap; gap: 14px; }
+  .transport label:first-of-type { flex: 1; }
+  .transport label:last-of-type { display: none; } /* phones have volume buttons */
+  .transport input { flex: 1; width: 40px; }
+  #play { min-width: 84px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scanning .lanes::after, .intake::after { content: none; }
+  #scan-bar { transition: none; }
+}
 </style>
 </head>
 <body>
-<main>
+<header>
   <h1>Song X-ray</h1>
+  <p id="song-name"></p>
+  <button type="button" id="replace" hidden>Open another song</button>
+</header>
 
+<main>
   <section class="intake" id="intake">
-    <h2>Drop in a song</h2>
-    <p>It is analysed on this device and never uploaded.</p>
-    <button type="button" id="choose">Choose a file</button>
-    <p id="error" role="alert" hidden></p>
+    <canvas id="ghost" aria-hidden="true"></canvas>
+    <div class="pitch">
+      <h2>Drop in a song and see inside it</h2>
+      <p>Watch its notes, chords and sections light up in time as it plays, and find out its tempo and key.</p>
+      <div class="actions">
+        <button type="button" class="primary" id="choose">Choose a song</button>
+        <button type="button" id="demo" hidden>Try the demo</button>
+      </div>
+      <p id="error" role="alert" hidden></p>
+      <p class="small">MP3, WAV, M4A, FLAC or OGG. The song stays on your device and is never uploaded.</p>
+    </div>
   </section>
 
   <section id="film" hidden>
-    <p id="song-name"></p>
-    <dl class="readouts" id="readouts">
-      <div><dt>Tempo</dt><dd><span id="tempo"></span> <small id="tempo-note"></small></dd></div>
-      <div><dt>Chord now (estimate)</dt><dd id="chord-now"></dd></div>
-      <div><dt>Key</dt><dd><span id="key"></span> <small id="key-note"></small></dd></div>
+    <dl class="readouts">
+      <div><dt>Tempo</dt><dd id="tempo"></dd><dd class="note" id="tempo-note"></dd></div>
+      <div><dt>Key</dt><dd id="key"></dd><dd class="note" id="key-note"></dd></div>
+      <div><dt>Chord now</dt><dd id="chord-now"></dd><dd class="note">best guess</dd></div>
     </dl>
-    <div id="scan" role="status" hidden>
-      <span id="scan-step"></span>
-      <progress id="scan-progress" max="1" value="0"></progress>
+
+    <div class="scope">
+      <div class="guide map-guide"><b>Sections</b> Same letter, similar sound</div>
+      <div class="map">
+        <div id="sections"></div>
+        <div id="scan" role="status" hidden><div id="scan-bar"></div><span id="scan-step"></span></div>
+        <div class="playhead" id="map-playhead"></div>
+      </div>
     </div>
-    <div class="map" id="map">
-      <div id="sections"></div>
-      <div class="playhead" id="map-playhead"></div>
+
+    <div class="scope">
+      <div class="guides">
+        <div class="guide"><b>Waveform</b> How loud it is</div>
+        <div class="guide"><b>Spectrogram</b> High notes at the top, low at the bottom</div>
+        <div class="guide"><b>Chords</b> Estimated</div>
+        <div id="frequencies" aria-hidden="true"></div>
+      </div>
+      <div class="lanes" id="lanes">
+        <div id="waveform"></div>
+        <div class="chords" id="chords"><div id="chord-strip"></div></div>
+        <div class="playhead" id="playhead"></div>
+      </div>
     </div>
-    <div class="lanes" id="lanes">
-      <div id="waveform"></div>
-      <div id="frequencies" aria-hidden="true"></div>
-      <div class="chords" id="chords"><div id="chord-strip"></div></div>
-      <div class="playhead" id="playhead"></div>
-    </div>
+
     <div class="transport">
-      <button type="button" id="play">Play</button>
+      <button type="button" class="primary" id="play">Play</button>
       <span id="time">0:00 / 0:00</span>
+      <label>Zoom <input type="range" id="zoom" min="20" max="240" step="10" value="80"></label>
+      <label>Volume <input type="range" id="volume" min="0" max="1" step="0.05" value="1"></label>
     </div>
   </section>
-
-  <input type="file" id="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg" hidden>
 </main>
+
+<footer>
+  Tempo, key, chords and sections are estimates, and busy mixes are the hardest to read.
+  Built with <a href="https://essentia.upf.edu/">essentia.js</a> and <a href="https://wavesurfer.xyz/">wavesurfer.js</a>.
+  <a href="https://github.com/devoppeter/song-xray">Source code</a>, AGPL-3.0.
+</footer>
+
+<div class="drop-hint" aria-hidden="true">Drop it here</div>
+<input type="file" id="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg" hidden>
 <script type="module" src="./main.js"></script>
 </body>
 </html>
