@@ -30,6 +30,10 @@ main { max-width: 1240px; margin: 0 auto; padding: 24px 20px; }
 #chord-strip { position: relative; height: 100%; }
 #chord-strip span { position: absolute; top: 0; bottom: 0; padding: 14px 8px; overflow: hidden; border-left: 1px solid #000; background: var(--plate); color: var(--haze); font-weight: 600; white-space: nowrap; }
 #chord-strip .now { background: var(--bone); color: var(--film); }
+.map { position: relative; height: 48px; margin-bottom: 12px; background: var(--plate); }
+#sections button { position: absolute; top: 0; bottom: 0; padding: 0 10px; border: 0; border-right: 2px solid var(--film); border-radius: 0; text-align: left; overflow: hidden; background: var(--kind); color: var(--film); font-weight: 600; }
+[data-kind="0"] { --kind: #6fb3b8; } [data-kind="1"] { --kind: #e0b85c; } [data-kind="2"] { --kind: #b48ac9; } [data-kind="3"] { --kind: #8fbf73; }
+[data-kind="4"] { --kind: #e08f86; } [data-kind="5"] { --kind: #7d9be0; } [data-kind="6"] { --kind: #c9c3a5; } [data-kind="7"] { --kind: #d583ae; }
 .playhead { z-index: 5; position: absolute; top: 0; bottom: 0; left: 0; width: 2px; margin-left: -1px; background: var(--safelight); pointer-events: none; }
 .readouts { display: flex; gap: 48px; }
 .readouts dd { margin: 0; font-size: 40px; }
@@ -58,6 +62,10 @@ main { max-width: 1240px; margin: 0 auto; padding: 24px 20px; }
     <div id="scan" role="status" hidden>
       <span id="scan-step"></span>
       <progress id="scan-progress" max="1" value="0"></progress>
+    </div>
+    <div class="map" id="map">
+      <div id="sections"></div>
+      <div class="playhead" id="map-playhead"></div>
     </div>
     <div class="lanes" id="lanes">
       <div id="waveform"></div>

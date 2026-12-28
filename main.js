@@ -1,6 +1,6 @@
 // Loading and playback. The song is decoded here, on this device, and never leaves it.
 import WebAudioPlayer from './vendor/wavesurfer/webaudio.js';
-import { createViews } from './views.js';
+import { clock, createViews } from './views.js';
 
 const SAMPLE_RATE = 44100;
 
@@ -37,8 +37,6 @@ function mixToMono(channels) {
   return mono;
 }
 
-const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
-
 /** Tempo is often heard at half or double speed, so offer the other reading when the figure is extreme. */
 function otherTempo(bpm) {
   if (bpm >= 140) return `or ${Math.round(bpm / 2)}, felt at half speed`;
@@ -72,6 +70,9 @@ const onAnswer = {
   },
   chords({ chords }) {
     song.views.setChords(chords);
+  },
+  sections({ sections }) {
+    song.views.setSections(sections);
   },
   done() {
     $('scan').hidden = true;

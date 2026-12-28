@@ -1,4 +1,4 @@
-// Everything drawn against time: the waveform, the spectrogram, the chord strip and the playhead.
+// Everything drawn against time: the waveform, the spectrogram, the chord strip, the section map and the playhead.
 import WaveSurfer from './vendor/wavesurfer/wavesurfer.esm.js';
 import Spectrogram from './vendor/wavesurfer/spectrogram.esm.js';
 
@@ -50,6 +50,8 @@ function drawFrequencyScale() {
   }));
 }
 
+export const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+
 export function createViews({ player, samples, duration, onTime }) {
   const wave = WaveSurfer.create({
     container: $('waveform'),
@@ -99,6 +101,10 @@ export function createViews({ player, samples, duration, onTime }) {
     $('chord-strip').style.width = `${width}px`;
     $('chord-strip').style.transform = `translateX(${-scroll}px)`;
     lightChord(time);
+    $('map-playhead').style.left = `${(100 * time) / duration}%`;
+    for (const block of $('sections').children) {
+      block.classList.toggle('now', time >= block.dataset.start && time < block.dataset.end);
+    }
     onTime(time);
   }
 
@@ -132,7 +138,25 @@ export function createViews({ player, samples, duration, onTime }) {
       }));
       draw();
     },
+    setSections(sections) {
+      $('sections').replaceChildren(...sections.map(({ start, end, label }) => {
+        const block = document.createElement('button');
+        block.type = 'button';
+        block.textContent = label;
+        block.title = `Section ${label}, starts at ${clock(start)}`;
+        block.setAttribute('aria-label', block.title);
+        block.dataset.start = start;
+        block.dataset.end = end;
+        block.dataset.kind = (label.charCodeAt(0) - 65) % 8;
+        block.style.left = `${(100 * start) / duration}%`;
+        block.style.width = `${(100 * (end - start)) / duration}%`;
+        block.addEventListener('click', () => wave.setTime(start));
+        return block;
+      }));
+      draw();
+    },
     destroy() {
+      $('sections').replaceChildren();
       $('chords').removeEventListener('click', seekFromStrip);
       $('chord-strip').replaceChildren();
       wave.destroy();

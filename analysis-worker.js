@@ -180,6 +180,77 @@ function findChords(beats) {
   return chords;
 }
 
+// ---------- Sections ----------
+
+const distance = (a, b) => Math.hypot(...a.map((value, i) => value - b[i]));
+
+/** One vector per beat describing harmony and texture on comparable scales. */
+function describeBeats(beats) {
+  const textures = beats.map((beat) => beat.texture);
+  const centre = mean(textures);
+  const spread = mean(textures.map((texture) => texture.map((value, i) => (value - centre[i]) ** 2))).map(Math.sqrt);
+  return beats.map(({ notes, texture }) => Float32Array.from([
+    ...notes.map((value) => value * 1.5),
+    ...texture.map((value, i) => ((value - centre[i]) / (spread[i] + 3)) / Math.sqrt(texture.length)),
+  ]));
+}
+
+function findSections(beats, chords, duration) {
+  const REACH = 16; // beats compared on either side of a possible boundary
+  const SHORTEST = 14; // beats
+  const features = describeBeats(beats);
+  // Silence before and after the music is not a section of its own.
+  const loudest = Math.max(...beats.map((beat) => beat.level));
+  const sounding = beats.map((beat) => beat.level > loudest - 40);
+  const first = Math.max(0, sounding.indexOf(true));
+  const last = sounding.lastIndexOf(true) + 1;
+
+  // Where does the stretch ahead differ most from the stretch behind?
+  const change = features.map((_, i) => {
+    if (i < first + SHORTEST || i > last - SHORTEST) return 0;
+    return distance(mean(features.slice(Math.max(first, i - REACH), i)), mean(features.slice(i, Math.min(last, i + REACH))));
+  });
+  const biggest = Math.max(...change);
+  const typical = change.filter(Boolean).sort((a, b) => a - b)[Math.floor(change.filter(Boolean).length / 2)] ?? 0;
+  const enough = Math.max(0.3, typical * 1.25, biggest * 0.45);
+  const cuts = [];
+  for (const i of change.map((_, index) => index).sort((a, b) => change[b] - change[a])) {
+    if (change[i] < enough) break;
+    const isPeak = change.slice(Math.max(0, i - 6), i + 7).every((value) => value <= change[i]);
+    if (isPeak && cuts.every((cut) => Math.abs(cut - i) >= SHORTEST)) cuts.push(i);
+  }
+
+  const edges = [0, ...cuts.sort((a, b) => a - b), beats.length];
+  const parts = edges.slice(1).map((to, k) => ({ from: edges[k], to, sound: mean(features.slice(Math.max(first, edges[k]), Math.min(last, to))) }));
+
+  // Parts that sound alike share a letter.
+  const kinds = [];
+  for (const part of parts) {
+    const alike = kinds
+      .map((kind) => ({ kind, gap: distance(kind.sound, part.sound) }))
+      .sort((a, b) => a.gap - b.gap)[0];
+    if (alike && alike.gap < enough * 0.85) part.kind = alike.kind;
+    else kinds.push(part.kind = { sound: part.sound, letter: String.fromCharCode(65 + (kinds.length % 26)) });
+  }
+
+  // Sections nearly always begin on a chord change, so settle on the nearest one.
+  const settle = (index) => {
+    const time = beats[index].start;
+    const near = chords.map((chord) => chord.start).sort((a, b) => Math.abs(a - time) - Math.abs(b - time))[0];
+    const beat = beats[index].end - beats[index].start;
+    return Math.abs(near - time) <= beat * 2.1 ? near : time;
+  };
+  const sections = [];
+  for (const part of parts) {
+    const previous = sections[sections.length - 1];
+    if (previous?.label === part.kind.letter) continue;
+    const start = part.from === 0 ? 0 : settle(part.from);
+    if (previous) previous.end = start;
+    sections.push({ start, end: duration, label: part.kind.letter });
+  }
+  return sections;
+}
+
 self.onmessage = ({ data: { samples } }) => {
   try {
     const signal = essentia.arrayToVector(samples);
@@ -197,6 +268,7 @@ self.onmessage = ({ data: { samples } }) => {
     const perBeat = averagePerBeat(frames, beatGrid(beats, duration), duration);
     const chords = findChords(perBeat);
     self.postMessage({ type: 'chords', chords });
+    self.postMessage({ type: 'sections', sections: findSections(perBeat, chords, duration) });
     self.postMessage({ type: 'done' });
   } catch (error) {
     self.postMessage({ type: 'error', message: String(error?.message ?? error) });
